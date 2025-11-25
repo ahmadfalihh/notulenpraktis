@@ -1,0 +1,403 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI Notulen Rapat (Smart Check)</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Font & Icons -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <!-- HTML2PDF Library -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+    
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                    },
+                    colors: {
+                        brand: {
+                            50: '#eff6ff',
+                            100: '#dbeafe',
+                            500: '#3b82f6',
+                            600: '#2563eb',
+                            700: '#1d4ed8',
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        .loader {
+            border: 3px solid #f3f3f3;
+            border-top: 3px solid #3b82f6;
+            border-radius: 50%;
+            width: 20px;
+            height: 20px;
+            animation: spin 1s linear infinite;
+            display: inline-block;
+        }
+        @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+    </style>
+</head>
+<body class="bg-slate-50 text-slate-800 font-sans antialiased min-h-screen flex flex-col">
+
+    <!-- Toast Notification -->
+    <div id="toast-container" class="fixed top-5 right-5 z-50 flex flex-col gap-2"></div>
+
+    <!-- Main Container -->
+    <div class="flex-grow flex items-center justify-center p-4 sm:p-6">
+        <div class="w-full max-w-2xl bg-white rounded-2xl shadow-xl border border-slate-100 overflow-hidden">
+            
+            <!-- Header -->
+            <div class="bg-brand-600 p-8 text-center text-white relative overflow-hidden">
+                <div class="absolute top-0 left-0 w-full h-full opacity-10 bg-[url('https://www.transparenttextures.com/patterns/cubes.png')]"></div>
+                <div class="relative z-10">
+                    <h1 class="text-3xl font-bold mb-2"><i class="fas fa-microphone-lines mr-2"></i>AI Notulen Rapat</h1>
+                    <p class="text-brand-100 text-sm sm:text-base max-w-md mx-auto">
+                        Versi Web dengan <b>Smart Size Check</b>.
+                    </p>
+                </div>
+            </div>
+
+            <div class="p-6 sm:p-8 space-y-6">
+                
+                <!-- API Key Section -->
+                <div class="bg-slate-50 p-4 rounded-xl border border-slate-200">
+                    <label class="block text-sm font-semibold text-slate-700 mb-2">
+                        <i class="fas fa-key text-brand-500 mr-1"></i> Google Gemini API Key
+                    </label>
+                    <div class="relative">
+                        <input type="password" id="apiKey" autocomplete="off"
+                            class="w-full pl-4 pr-10 py-3 rounded-lg border border-slate-300 focus:ring-2 focus:ring-brand-500 focus:border-brand-500 transition-all text-sm"
+                            placeholder="Tempel API Key Anda di sini (mulai dengan AIza...)"
+                        >
+                        <button onclick="toggleApiKey()" class="absolute right-3 top-3 text-slate-400 hover:text-slate-600">
+                            <i class="fas fa-eye" id="eyeIcon"></i>
+                        </button>
+                    </div>
+                    <div class="mt-3 flex flex-col sm:flex-row justify-between items-start sm:items-center text-xs gap-2">
+                        <a href="https://aistudio.google.com/app/apikey" target="_blank" class="text-brand-600 hover:text-brand-700 font-semibold hover:underline flex items-center">
+                            <i class="fas fa-external-link-alt mr-1"></i> Dapatkan API Key di sini
+                        </a>
+                        <span class="text-slate-500">
+                            <i class="fas fa-info-circle mr-1"></i> Wajib <b>"No restrictions"</b>.
+                        </span>
+                    </div>
+                </div>
+
+                <!-- Tabs -->
+                <div class="flex p-1 space-x-1 bg-slate-100 rounded-xl">
+                    <button onclick="switchTab('upload')" id="tab-upload" 
+                        class="w-full py-2.5 text-sm font-medium leading-5 text-brand-700 rounded-lg bg-white shadow ring-1 ring-black ring-opacity-5 transition-all duration-200">
+                        <i class="fas fa-cloud-upload-alt mr-2"></i>Upload File
+                    </button>
+                    <button onclick="switchTab('record')" id="tab-record" 
+                        class="w-full py-2.5 text-sm font-medium leading-5 text-slate-500 rounded-lg hover:text-slate-700 hover:bg-white/50 transition-all duration-200">
+                        <i class="fas fa-microphone mr-2"></i>Rekam Suara
+                    </button>
+                </div>
+
+                <!-- Upload Area -->
+                <div id="uploadArea" class="transition-all duration-300 ease-in-out">
+                    <label class="flex flex-col items-center justify-center w-full h-40 border-2 border-brand-300 border-dashed rounded-xl cursor-pointer bg-brand-50 hover:bg-brand-100 transition-colors group relative">
+                        <div class="flex flex-col items-center justify-center pt-5 pb-6 text-center px-4">
+                            <i class="fas fa-file-audio text-3xl text-brand-400 mb-3 group-hover:scale-110 transition-transform"></i>
+                            <p class="mb-1 text-sm text-slate-600"><span class="font-semibold">Klik untuk upload</span> atau drag & drop</p>
+                            <p class="text-xs text-slate-400">Disarankan MP3 < 14MB</p>
+                            <p id="fileName" class="mt-2 text-sm font-bold text-brand-600 hidden"></p>
+                        </div>
+                        <input id="fileInput" type="file" accept="audio/*" class="hidden" onchange="handleFileSelect(this)" />
+                    </label>
+                    
+                    <!-- Error Alert Box (Hidden by default) -->
+                    <div id="sizeAlert" class="hidden mt-4 p-4 bg-rose-50 border border-rose-200 rounded-xl flex items-start gap-3 animate-fade-in-up">
+                        <i class="fas fa-exclamation-circle text-rose-500 mt-1"></i>
+                        <div>
+                            <h4 class="font-bold text-rose-700 text-sm">File Terlalu Besar untuk Web</h4>
+                            <p class="text-xs text-rose-600 mt-1 leading-relaxed">
+                                File Anda <b id="fileSizeDisplay"></b> MB. Di browser, ini akan membesar menjadi <b id="fileSizeExpanded"></b> MB.<br>
+                                Batas aman adalah <b>20 MB</b>.
+                            </p>
+                            <div class="mt-2 text-xs font-medium text-rose-800 bg-rose-100 p-2 rounded">
+                                💡 Solusi: Kompres file MP3 Anda menjadi <b>di bawah 14 MB</b> agar muat.
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Record Area (Sama seperti sebelumnya) -->
+                <div id="recordArea" class="hidden flex flex-col items-center justify-center space-y-4 py-4 bg-slate-50 rounded-xl border border-slate-200">
+                    <div class="flex items-center justify-center space-x-1 h-12 mb-2 opacity-30">
+                        <!-- Visualizer dummy -->
+                        <div class="w-1 bg-brand-500 h-4 animate-pulse"></div>
+                        <div class="w-1 bg-brand-500 h-8 animate-pulse delay-75"></div>
+                        <div class="w-1 bg-brand-500 h-6 animate-pulse delay-150"></div>
+                        <div class="w-1 bg-brand-500 h-4 animate-pulse delay-75"></div>
+                    </div>
+                    <div class="flex space-x-4">
+                        <button id="btnStart" class="flex items-center px-6 py-3 bg-emerald-500 hover:bg-emerald-600 text-white rounded-full font-semibold shadow-lg transition-all">Mulai</button>
+                        <button id="btnStop" disabled class="flex items-center px-6 py-3 bg-rose-500 hover:bg-rose-600 text-white rounded-full font-semibold shadow-lg transition-all disabled:opacity-50">Stop</button>
+                    </div>
+                    <p id="recStatus" class="text-sm text-slate-500">Siap merekam...</p>
+                    <audio id="audioPlayback" controls class="w-full max-w-xs hidden mt-4 rounded-lg shadow-sm"></audio>
+                </div>
+
+                <!-- Action Button -->
+                <button id="btnProcess" onclick="processAudio()" 
+                    class="w-full py-4 bg-slate-900 hover:bg-slate-800 text-white rounded-xl font-bold text-lg shadow-lg hover:shadow-xl transition-all flex items-center justify-center disabled:opacity-50 disabled:cursor-not-allowed">
+                    <i class="fas fa-wand-magic-sparkles mr-2 text-yellow-400"></i> Buat Notulen Full
+                </button>
+
+            </div>
+        </div>
+    </div>
+
+    <!-- Result Modal -->
+    <div id="resultSection" class="hidden fixed inset-0 z-40 flex items-end sm:items-center justify-center p-4 sm:p-6 bg-slate-900/50 backdrop-blur-sm transition-opacity">
+        <div class="bg-white w-full max-w-4xl max-h-[90vh] rounded-2xl shadow-2xl flex flex-col animate-fade-in-up">
+            <div class="flex items-center justify-between p-4 border-b border-slate-100 bg-slate-50 rounded-t-2xl">
+                <h2 class="text-lg font-bold text-slate-800 flex items-center"><i class="fas fa-file-alt text-brand-600 mr-2"></i> Hasil Notulensi</h2>
+                <div class="flex space-x-2">
+                    <button onclick="downloadWord()" class="px-3 py-1.5 text-sm font-medium text-blue-700 bg-blue-50 border border-blue-200 rounded-lg hover:bg-blue-100">Word</button>
+                    <button onclick="downloadPDF()" class="px-3 py-1.5 text-sm font-medium text-red-700 bg-red-50 border border-red-200 rounded-lg hover:bg-red-100">PDF</button>
+                    <button onclick="closeResult()" class="px-3 py-1.5 text-slate-500 hover:bg-slate-200 rounded-lg"><i class="fas fa-times"></i></button>
+                </div>
+            </div>
+            <div class="flex-grow overflow-y-auto p-8 bg-white" id="resultContent">
+                <div class="flex flex-col items-center justify-center h-64 text-slate-400">
+                    <div class="loader mb-4" style="width: 40px; height: 40px; border-width: 4px;"></div>
+                    <p>Sedang menganalisis audio...</p>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Scripts -->
+    <script type="importmap">
+      { "imports": { "@google/generative-ai": "https://esm.run/@google/generative-ai" } }
+    </script>
+    <script type="module">
+        import { GoogleGenerativeAI } from "@google/generative-ai";
+        window.GoogleGenerativeAI = GoogleGenerativeAI;
+    </script>
+
+    <script>
+        // --- State & Helpers ---
+        let audioBlob = null;
+        let mediaRecorder;
+        let chunks = [];
+        let currentMode = 'upload'; 
+        let isFileTooBig = false; // Flag baru untuk mencegah proses jika file terlalu besar
+
+        function showToast(message, type = 'info') {
+            const container = document.getElementById('toast-container');
+            const toast = document.createElement('div');
+            let colors = type === 'error' ? 'bg-rose-500 text-white' : (type === 'success' ? 'bg-emerald-500 text-white' : 'bg-slate-800 text-white');
+            toast.className = `${colors} px-4 py-3 rounded-lg shadow-lg flex items-center gap-3 min-w-[300px] transform transition-all duration-300 translate-x-full opacity-0`;
+            toast.innerHTML = `<span class="font-medium text-sm">${message}</span>`;
+            container.appendChild(toast);
+            requestAnimationFrame(() => toast.classList.remove('translate-x-full', 'opacity-0'));
+            setTimeout(() => { toast.classList.add('translate-x-full', 'opacity-0'); setTimeout(() => toast.remove(), 300); }, 4000);
+        }
+
+        function switchTab(mode) {
+            currentMode = mode;
+            document.getElementById('tab-upload').className = mode === 'upload' ? "w-full py-2.5 text-sm font-medium leading-5 text-brand-700 rounded-lg bg-white shadow ring-1 ring-black ring-opacity-5 transition-all" : "w-full py-2.5 text-sm font-medium leading-5 text-slate-500 rounded-lg hover:text-slate-700 hover:bg-white/50 transition-all";
+            document.getElementById('tab-record').className = mode === 'record' ? "w-full py-2.5 text-sm font-medium leading-5 text-brand-700 rounded-lg bg-white shadow ring-1 ring-black ring-opacity-5 transition-all" : "w-full py-2.5 text-sm font-medium leading-5 text-slate-500 rounded-lg hover:text-slate-700 hover:bg-white/50 transition-all";
+            
+            document.getElementById('uploadArea').classList.toggle('hidden', mode !== 'upload');
+            document.getElementById('recordArea').classList.toggle('hidden', mode !== 'record');
+            
+            if(mode === 'record') {
+                document.getElementById('fileInput').value = '';
+                document.getElementById('fileName').classList.add('hidden');
+                document.getElementById('sizeAlert').classList.add('hidden');
+                document.getElementById('btnProcess').disabled = false;
+                isFileTooBig = false;
+            }
+        }
+        window.switchTab = switchTab; 
+
+        function toggleApiKey() {
+            const input = document.getElementById('apiKey');
+            input.type = input.type === "password" ? "text" : "password";
+        }
+        window.toggleApiKey = toggleApiKey;
+
+        // --- SMART FILE CHECK ---
+        window.handleFileSelect = (input) => {
+            const sizeAlert = document.getElementById('sizeAlert');
+            const btnProcess = document.getElementById('btnProcess');
+            sizeAlert.classList.add('hidden');
+            isFileTooBig = false;
+            btnProcess.disabled = false;
+            
+            if (input.files && input.files[0]) {
+                const file = input.files[0];
+                const sizeMB = file.size / (1024 * 1024);
+                const expandedSizeMB = sizeMB * 1.34; // Estimasi Base64 overhead (+34%)
+                
+                const nameDisplay = document.getElementById('fileName');
+                nameDisplay.textContent = `File: ${file.name} (${sizeMB.toFixed(2)} MB)`;
+                nameDisplay.classList.remove('hidden');
+                
+                // BATAS AMAN: 20 MB (Payload total). Jadi file asli max sekitar 14.9 MB.
+                if (expandedSizeMB > 19.5) { // Kita set 19.5 MB biar aman
+                    isFileTooBig = true;
+                    document.getElementById('fileSizeDisplay').innerText = sizeMB.toFixed(2);
+                    document.getElementById('fileSizeExpanded').innerText = expandedSizeMB.toFixed(2);
+                    sizeAlert.classList.remove('hidden');
+                    btnProcess.disabled = true; // MATIKAN TOMBOL PROSES
+                    showToast("File terlalu besar untuk versi Web", "error");
+                } else {
+                    showToast("File siap diproses", "success");
+                }
+            }
+        }
+
+        // --- Recording Logic ---
+        const btnStart = document.getElementById('btnStart');
+        const btnStop = document.getElementById('btnStop');
+        const audioPlayback = document.getElementById('audioPlayback');
+        const recStatus = document.getElementById('recStatus');
+
+        btnStart.onclick = async () => {
+            try {
+                const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+                mediaRecorder = new MediaRecorder(stream);
+                chunks = [];
+                mediaRecorder.ondataavailable = e => chunks.push(e.data);
+                mediaRecorder.onstop = () => {
+                    audioBlob = new Blob(chunks, { type: 'audio/wav' });
+                    audioPlayback.src = URL.createObjectURL(audioBlob);
+                    audioPlayback.classList.remove('hidden');
+                    recStatus.innerText = "Rekaman selesai.";
+                };
+                mediaRecorder.start(1000); 
+                btnStart.disabled = true;
+                btnStop.disabled = false;
+                recStatus.innerText = "🔴 Merekam...";
+            } catch (e) { showToast("Gagal akses mikrofon.", "error"); }
+        };
+
+        btnStop.onclick = () => {
+            if(mediaRecorder && mediaRecorder.state !== 'inactive') {
+                mediaRecorder.stop();
+                btnStart.disabled = false;
+                btnStop.disabled = true;
+            }
+        };
+
+        // --- Process Logic ---
+        window.processAudio = async () => {
+            if(isFileTooBig) {
+                showToast("File terlalu besar! Mohon kompres dulu.", "error");
+                return;
+            }
+
+            const apiKey = document.getElementById('apiKey').value.replace(/[\s\u200B-\u200D\uFEFF]/g, '');
+            if (!apiKey) return showToast("Masukkan API Key dulu!", "error");
+
+            let finalData = currentMode === 'upload' ? document.getElementById('fileInput').files[0] : audioBlob;
+            if (!finalData) return showToast("Tidak ada audio!", "error");
+
+            const btnProcess = document.getElementById('btnProcess');
+            const resultSection = document.getElementById('resultSection');
+            const resultContent = document.getElementById('resultContent');
+            
+            btnProcess.disabled = true;
+            btnProcess.innerHTML = '<div class="loader mr-2"></div> Memproses...';
+            resultSection.classList.remove('hidden');
+            resultContent.innerHTML = `<div class="flex flex-col items-center justify-center h-64 text-slate-400"><div class="loader mb-4"></div><p>Mengupload & Menganalisis...</p></div>`;
+
+            try {
+                const reader = new FileReader();
+                reader.readAsDataURL(finalData);
+                
+                reader.onloadend = async () => {
+                    const base64Data = reader.result.split(',')[1];
+                    
+                    try {
+                        if (!window.GoogleGenerativeAI) throw new Error("SDK error");
+                        const genAI = new window.GoogleGenerativeAI(apiKey);
+                        // Gunakan model preview yang terbaru
+                        const model = genAI.getGenerativeModel({ model: "gemini-2.5-flash-preview-09-2025" });
+
+                        const prompt = `
+                        Anda notulis profesional. 
+                        1. **RINGKASAN**: 1 Paragraf padat.
+                        2. **POIN & KEPUTUSAN**: Daftar poin penting.
+                        3. **TRANSKRIP LENGKAP (VERBATIM)**: Tulis ulang SEMUA percakapan kata-per-kata. Jangan diringkas. Sertakan label pembicara.
+                        `;
+
+                        const result = await model.generateContent([prompt, { inlineData: { data: base64Data, mimeType: finalData.type || 'audio/mp3' } }]);
+                        const response = await result.response;
+                        
+                        resultContent.innerHTML = `<div class="prose prose-slate max-w-none">${formatMarkdown(response.text())}</div>`;
+                        showToast("Selesai!", "success");
+
+                    } catch (err) {
+                        console.error(err);
+                        let errorMsg = err.message || "Unknown Error";
+                        let hint = "";
+
+                        if (errorMsg.includes("401") || errorMsg.includes("Something went wrong")) {
+                            errorMsg = "Akses Ditolak (Error 401)";
+                            hint = `
+                                <div class="bg-rose-50 p-4 rounded-lg border border-rose-100 mt-3 text-left">
+                                    <p class="font-bold text-rose-700 mb-1">Penyebab Utama:</p>
+                                    <ul class="list-disc list-inside text-sm text-rose-600 space-y-1">
+                                        <li><b>API Key Dibatasi:</b> Key Anda mungkin memiliki "Application restrictions" (HTTP Referrer).</li>
+                                        <li>Karena ini adalah preview web dinamis, Google memblokir aksesnya.</li>
+                                    </ul>
+                                    <p class="mt-3 text-sm font-medium text-slate-700">Solusi Wajib:</p>
+                                    <p class="text-sm text-slate-600">Gunakan API Key baru yang diatur ke <b>"No restrictions"</b> (Tanpa pembatasan) di Google AI Studio.</p>
+                                </div>
+                            `;
+                        } else if (errorMsg.includes("413") || errorMsg.includes("Payload Too Large")) {
+                            errorMsg = "File Terlalu Besar (Error 413)";
+                            hint = "File audio melebihi batas browser. Silakan kompres audio menjadi lebih kecil (< 14MB).";
+                        }
+
+                        resultContent.innerHTML = `<div class="text-center p-6 text-rose-600 bg-rose-50 rounded-xl"><h3 class="font-bold text-lg">${errorMsg}</h3><p class="text-sm mt-2">${hint}</p><p class="text-xs text-slate-400 mt-4">${err.message}</p><button onclick="closeResult()" class="mt-4 px-4 py-2 bg-white border rounded shadow-sm">Tutup</button></div>`;
+                    } finally {
+                        btnProcess.disabled = false;
+                        btnProcess.innerHTML = '<i class="fas fa-wand-magic-sparkles mr-2 text-yellow-400"></i> Buat Notulen Full';
+                    }
+                };
+            } catch (e) {
+                showToast("Error System: " + e.message, "error");
+                btnProcess.disabled = false;
+                resultSection.classList.add('hidden');
+            }
+        };
+
+        function formatMarkdown(text) {
+            return text
+                .replace(/^### (.*$)/gim, '<h3 class="text-lg font-bold text-brand-700 mt-6 mb-2 border-b pb-1">$1</h3>')
+                .replace(/^## (.*$)/gim, '<h2 class="text-xl font-bold text-slate-900 mt-8 mb-4 border-l-4 border-brand-500 pl-3">$1</h2>')
+                .replace(/\*\*(.*?)\*\*/gim, '<strong>$1</strong>')
+                .replace(/\n/gim, '<br>');
+        }
+
+        window.closeResult = () => document.getElementById('resultSection').classList.add('hidden');
+        window.downloadPDF = () => {
+            showToast("Membuat PDF...", "info");
+            html2pdf().set({ margin: 10, filename: 'notulen.pdf', html2canvas: { scale: 2 }, jsPDF: { unit: 'mm', format: 'a4' } }).from(document.getElementById('resultContent')).save();
+        };
+        window.downloadWord = () => {
+            const blob = new Blob(['\ufeff', document.getElementById('resultContent').innerHTML], { type: 'application/msword' });
+            const link = document.createElement("a");
+            link.href = URL.createObjectURL(blob);
+            link.download = 'notulen.doc';
+            link.click();
+        };
+    </script>
+</body>
+</html>
